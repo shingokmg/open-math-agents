@@ -1,0 +1,792 @@
+import OMAReductions.R_oeis_a236831_R1
+
+-- Step oeis-a236831.R1.H1: hypothesis H1 of reduction oeis-a236831.R1
+-- Credit: @shingokmg
+
+section A236831Finite
+
+open OMA.S_oeis_a236831
+
+private def cutoff : ℕ := 27500
+
+-- The factorial test lets the kernel check primality without trial division up to each square root.
+private def trialProduct : ℕ := 0x23ec7960ef95bb4a8c8569e15a3ae5e0d7242c8f0a4d0fa734bbd024318db54d20cdd9e015b4c85368c316a01503dc233ccd76bce9650380ed6f96860b9f2cf823ca31a1cfe933752d43e8eee5cb295f500d9d3327b4e314771afc13f84c89f7cc845442673eca1cfc0000000000000000000000000000000000000000
+
+private theorem trialProduct_eq : trialProduct = (167 : ℕ).factorial := by decide +kernel
+
+private def fastPrime (n : ℕ) : Bool :=
+  if n ≤ 167 then decide n.Prime else n.gcd trialProduct == 1
+
+private theorem fastPrime_spec {n : ℕ} (hn : n < 168 ^ 2) :
+    fastPrime n = true ↔ n.Prime := by
+  by_cases hsmall : n ≤ 167
+  · simp [fastPrime, hsmall]
+  · rw [fastPrime, if_neg hsmall, beq_iff_eq, trialProduct_eq]
+    change n.Coprime (167 : ℕ).factorial ↔ n.Prime
+    constructor
+    · intro hcop
+      refine Nat.prime_def_le_sqrt.mpr ⟨by omega, ?_⟩
+      intro d hd hds hdiv
+      have hroot : n.sqrt < 168 := Nat.sqrt_lt.mpr (by simpa [pow_two] using hn)
+      have hg : d ∣ n.gcd (167 : ℕ).factorial :=
+        Nat.dvd_gcd hdiv (Nat.dvd_factorial (by omega) (by omega))
+      rw [show n.gcd (167 : ℕ).factorial = 1 from hcop] at hg
+      have := Nat.le_of_dvd (by decide : 0 < (1 : ℕ)) hg
+      omega
+    · intro hp
+      exact hp.coprime_factorial_of_lt (by omega)
+
+-- Each block is checked against the complete range of integers it represents.
+private def primeBlock : ℕ → List ℕ
+  | 0 => [
+      2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37,
+      41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89,
+      97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151,
+      157, 163, 167, 173, 179, 181, 191, 193, 197, 199, 211, 223,
+      227, 229, 233, 239, 241, 251, 257, 263, 269, 271, 277, 281,
+      283, 293, 307, 311, 313, 317, 331, 337, 347, 349, 353, 359,
+      367, 373, 379, 383, 389, 397, 401, 409, 419, 421, 431, 433,
+      439, 443, 449, 457, 461, 463, 467, 479, 487, 491, 499]
+  | 1 => [
+      503, 509, 521, 523, 541, 547, 557, 563, 569, 571, 577, 587,
+      593, 599, 601, 607, 613, 617, 619, 631, 641, 643, 647, 653,
+      659, 661, 673, 677, 683, 691, 701, 709, 719, 727, 733, 739,
+      743, 751, 757, 761, 769, 773, 787, 797, 809, 811, 821, 823,
+      827, 829, 839, 853, 857, 859, 863, 877, 881, 883, 887, 907,
+      911, 919, 929, 937, 941, 947, 953, 967, 971, 977, 983, 991,
+      997]
+  | 2 => [
+      1009, 1013, 1019, 1021, 1031, 1033, 1039, 1049, 1051, 1061, 1063, 1069,
+      1087, 1091, 1093, 1097, 1103, 1109, 1117, 1123, 1129, 1151, 1153, 1163,
+      1171, 1181, 1187, 1193, 1201, 1213, 1217, 1223, 1229, 1231, 1237, 1249,
+      1259, 1277, 1279, 1283, 1289, 1291, 1297, 1301, 1303, 1307, 1319, 1321,
+      1327, 1361, 1367, 1373, 1381, 1399, 1409, 1423, 1427, 1429, 1433, 1439,
+      1447, 1451, 1453, 1459, 1471, 1481, 1483, 1487, 1489, 1493, 1499]
+  | 3 => [
+      1511, 1523, 1531, 1543, 1549, 1553, 1559, 1567, 1571, 1579, 1583, 1597,
+      1601, 1607, 1609, 1613, 1619, 1621, 1627, 1637, 1657, 1663, 1667, 1669,
+      1693, 1697, 1699, 1709, 1721, 1723, 1733, 1741, 1747, 1753, 1759, 1777,
+      1783, 1787, 1789, 1801, 1811, 1823, 1831, 1847, 1861, 1867, 1871, 1873,
+      1877, 1879, 1889, 1901, 1907, 1913, 1931, 1933, 1949, 1951, 1973, 1979,
+      1987, 1993, 1997, 1999]
+  | 4 => [
+      2003, 2011, 2017, 2027, 2029, 2039, 2053, 2063, 2069, 2081, 2083, 2087,
+      2089, 2099, 2111, 2113, 2129, 2131, 2137, 2141, 2143, 2153, 2161, 2179,
+      2203, 2207, 2213, 2221, 2237, 2239, 2243, 2251, 2267, 2269, 2273, 2281,
+      2287, 2293, 2297, 2309, 2311, 2333, 2339, 2341, 2347, 2351, 2357, 2371,
+      2377, 2381, 2383, 2389, 2393, 2399, 2411, 2417, 2423, 2437, 2441, 2447,
+      2459, 2467, 2473, 2477]
+  | 5 => [
+      2503, 2521, 2531, 2539, 2543, 2549, 2551, 2557, 2579, 2591, 2593, 2609,
+      2617, 2621, 2633, 2647, 2657, 2659, 2663, 2671, 2677, 2683, 2687, 2689,
+      2693, 2699, 2707, 2711, 2713, 2719, 2729, 2731, 2741, 2749, 2753, 2767,
+      2777, 2789, 2791, 2797, 2801, 2803, 2819, 2833, 2837, 2843, 2851, 2857,
+      2861, 2879, 2887, 2897, 2903, 2909, 2917, 2927, 2939, 2953, 2957, 2963,
+      2969, 2971, 2999]
+  | 6 => [
+      3001, 3011, 3019, 3023, 3037, 3041, 3049, 3061, 3067, 3079, 3083, 3089,
+      3109, 3119, 3121, 3137, 3163, 3167, 3169, 3181, 3187, 3191, 3203, 3209,
+      3217, 3221, 3229, 3251, 3253, 3257, 3259, 3271, 3299, 3301, 3307, 3313,
+      3319, 3323, 3329, 3331, 3343, 3347, 3359, 3361, 3371, 3373, 3389, 3391,
+      3407, 3413, 3433, 3449, 3457, 3461, 3463, 3467, 3469, 3491, 3499]
+  | 7 => [
+      3511, 3517, 3527, 3529, 3533, 3539, 3541, 3547, 3557, 3559, 3571, 3581,
+      3583, 3593, 3607, 3613, 3617, 3623, 3631, 3637, 3643, 3659, 3671, 3673,
+      3677, 3691, 3697, 3701, 3709, 3719, 3727, 3733, 3739, 3761, 3767, 3769,
+      3779, 3793, 3797, 3803, 3821, 3823, 3833, 3847, 3851, 3853, 3863, 3877,
+      3881, 3889, 3907, 3911, 3917, 3919, 3923, 3929, 3931, 3943, 3947, 3967,
+      3989]
+  | 8 => [
+      4001, 4003, 4007, 4013, 4019, 4021, 4027, 4049, 4051, 4057, 4073, 4079,
+      4091, 4093, 4099, 4111, 4127, 4129, 4133, 4139, 4153, 4157, 4159, 4177,
+      4201, 4211, 4217, 4219, 4229, 4231, 4241, 4243, 4253, 4259, 4261, 4271,
+      4273, 4283, 4289, 4297, 4327, 4337, 4339, 4349, 4357, 4363, 4373, 4391,
+      4397, 4409, 4421, 4423, 4441, 4447, 4451, 4457, 4463, 4481, 4483, 4493]
+  | 9 => [
+      4507, 4513, 4517, 4519, 4523, 4547, 4549, 4561, 4567, 4583, 4591, 4597,
+      4603, 4621, 4637, 4639, 4643, 4649, 4651, 4657, 4663, 4673, 4679, 4691,
+      4703, 4721, 4723, 4729, 4733, 4751, 4759, 4783, 4787, 4789, 4793, 4799,
+      4801, 4813, 4817, 4831, 4861, 4871, 4877, 4889, 4903, 4909, 4919, 4931,
+      4933, 4937, 4943, 4951, 4957, 4967, 4969, 4973, 4987, 4993, 4999]
+  | 10 => [
+      5003, 5009, 5011, 5021, 5023, 5039, 5051, 5059, 5077, 5081, 5087, 5099,
+      5101, 5107, 5113, 5119, 5147, 5153, 5167, 5171, 5179, 5189, 5197, 5209,
+      5227, 5231, 5233, 5237, 5261, 5273, 5279, 5281, 5297, 5303, 5309, 5323,
+      5333, 5347, 5351, 5381, 5387, 5393, 5399, 5407, 5413, 5417, 5419, 5431,
+      5437, 5441, 5443, 5449, 5471, 5477, 5479, 5483]
+  | 11 => [
+      5501, 5503, 5507, 5519, 5521, 5527, 5531, 5557, 5563, 5569, 5573, 5581,
+      5591, 5623, 5639, 5641, 5647, 5651, 5653, 5657, 5659, 5669, 5683, 5689,
+      5693, 5701, 5711, 5717, 5737, 5741, 5743, 5749, 5779, 5783, 5791, 5801,
+      5807, 5813, 5821, 5827, 5839, 5843, 5849, 5851, 5857, 5861, 5867, 5869,
+      5879, 5881, 5897, 5903, 5923, 5927, 5939, 5953, 5981, 5987]
+  | 12 => [
+      6007, 6011, 6029, 6037, 6043, 6047, 6053, 6067, 6073, 6079, 6089, 6091,
+      6101, 6113, 6121, 6131, 6133, 6143, 6151, 6163, 6173, 6197, 6199, 6203,
+      6211, 6217, 6221, 6229, 6247, 6257, 6263, 6269, 6271, 6277, 6287, 6299,
+      6301, 6311, 6317, 6323, 6329, 6337, 6343, 6353, 6359, 6361, 6367, 6373,
+      6379, 6389, 6397, 6421, 6427, 6449, 6451, 6469, 6473, 6481, 6491]
+  | 13 => [
+      6521, 6529, 6547, 6551, 6553, 6563, 6569, 6571, 6577, 6581, 6599, 6607,
+      6619, 6637, 6653, 6659, 6661, 6673, 6679, 6689, 6691, 6701, 6703, 6709,
+      6719, 6733, 6737, 6761, 6763, 6779, 6781, 6791, 6793, 6803, 6823, 6827,
+      6829, 6833, 6841, 6857, 6863, 6869, 6871, 6883, 6899, 6907, 6911, 6917,
+      6947, 6949, 6959, 6961, 6967, 6971, 6977, 6983, 6991, 6997]
+  | 14 => [
+      7001, 7013, 7019, 7027, 7039, 7043, 7057, 7069, 7079, 7103, 7109, 7121,
+      7127, 7129, 7151, 7159, 7177, 7187, 7193, 7207, 7211, 7213, 7219, 7229,
+      7237, 7243, 7247, 7253, 7283, 7297, 7307, 7309, 7321, 7331, 7333, 7349,
+      7351, 7369, 7393, 7411, 7417, 7433, 7451, 7457, 7459, 7477, 7481, 7487,
+      7489, 7499]
+  | 15 => [
+      7507, 7517, 7523, 7529, 7537, 7541, 7547, 7549, 7559, 7561, 7573, 7577,
+      7583, 7589, 7591, 7603, 7607, 7621, 7639, 7643, 7649, 7669, 7673, 7681,
+      7687, 7691, 7699, 7703, 7717, 7723, 7727, 7741, 7753, 7757, 7759, 7789,
+      7793, 7817, 7823, 7829, 7841, 7853, 7867, 7873, 7877, 7879, 7883, 7901,
+      7907, 7919, 7927, 7933, 7937, 7949, 7951, 7963, 7993]
+  | 16 => [
+      8009, 8011, 8017, 8039, 8053, 8059, 8069, 8081, 8087, 8089, 8093, 8101,
+      8111, 8117, 8123, 8147, 8161, 8167, 8171, 8179, 8191, 8209, 8219, 8221,
+      8231, 8233, 8237, 8243, 8263, 8269, 8273, 8287, 8291, 8293, 8297, 8311,
+      8317, 8329, 8353, 8363, 8369, 8377, 8387, 8389, 8419, 8423, 8429, 8431,
+      8443, 8447, 8461, 8467]
+  | 17 => [
+      8501, 8513, 8521, 8527, 8537, 8539, 8543, 8563, 8573, 8581, 8597, 8599,
+      8609, 8623, 8627, 8629, 8641, 8647, 8663, 8669, 8677, 8681, 8689, 8693,
+      8699, 8707, 8713, 8719, 8731, 8737, 8741, 8747, 8753, 8761, 8779, 8783,
+      8803, 8807, 8819, 8821, 8831, 8837, 8839, 8849, 8861, 8863, 8867, 8887,
+      8893, 8923, 8929, 8933, 8941, 8951, 8963, 8969, 8971, 8999]
+  | 18 => [
+      9001, 9007, 9011, 9013, 9029, 9041, 9043, 9049, 9059, 9067, 9091, 9103,
+      9109, 9127, 9133, 9137, 9151, 9157, 9161, 9173, 9181, 9187, 9199, 9203,
+      9209, 9221, 9227, 9239, 9241, 9257, 9277, 9281, 9283, 9293, 9311, 9319,
+      9323, 9337, 9341, 9343, 9349, 9371, 9377, 9391, 9397, 9403, 9413, 9419,
+      9421, 9431, 9433, 9437, 9439, 9461, 9463, 9467, 9473, 9479, 9491, 9497]
+  | 19 => [
+      9511, 9521, 9533, 9539, 9547, 9551, 9587, 9601, 9613, 9619, 9623, 9629,
+      9631, 9643, 9649, 9661, 9677, 9679, 9689, 9697, 9719, 9721, 9733, 9739,
+      9743, 9749, 9767, 9769, 9781, 9787, 9791, 9803, 9811, 9817, 9829, 9833,
+      9839, 9851, 9857, 9859, 9871, 9883, 9887, 9901, 9907, 9923, 9929, 9931,
+      9941, 9949, 9967, 9973]
+  | 20 => [
+      10007, 10009, 10037, 10039, 10061, 10067, 10069, 10079, 10091, 10093, 10099, 10103,
+      10111, 10133, 10139, 10141, 10151, 10159, 10163, 10169, 10177, 10181, 10193, 10211,
+      10223, 10243, 10247, 10253, 10259, 10267, 10271, 10273, 10289, 10301, 10303, 10313,
+      10321, 10331, 10333, 10337, 10343, 10357, 10369, 10391, 10399, 10427, 10429, 10433,
+      10453, 10457, 10459, 10463, 10477, 10487, 10499]
+  | 21 => [
+      10501, 10513, 10529, 10531, 10559, 10567, 10589, 10597, 10601, 10607, 10613, 10627,
+      10631, 10639, 10651, 10657, 10663, 10667, 10687, 10691, 10709, 10711, 10723, 10729,
+      10733, 10739, 10753, 10771, 10781, 10789, 10799, 10831, 10837, 10847, 10853, 10859,
+      10861, 10867, 10883, 10889, 10891, 10903, 10909, 10937, 10939, 10949, 10957, 10973,
+      10979, 10987, 10993]
+  | 22 => [
+      11003, 11027, 11047, 11057, 11059, 11069, 11071, 11083, 11087, 11093, 11113, 11117,
+      11119, 11131, 11149, 11159, 11161, 11171, 11173, 11177, 11197, 11213, 11239, 11243,
+      11251, 11257, 11261, 11273, 11279, 11287, 11299, 11311, 11317, 11321, 11329, 11351,
+      11353, 11369, 11383, 11393, 11399, 11411, 11423, 11437, 11443, 11447, 11467, 11471,
+      11483, 11489, 11491, 11497]
+  | 23 => [
+      11503, 11519, 11527, 11549, 11551, 11579, 11587, 11593, 11597, 11617, 11621, 11633,
+      11657, 11677, 11681, 11689, 11699, 11701, 11717, 11719, 11731, 11743, 11777, 11779,
+      11783, 11789, 11801, 11807, 11813, 11821, 11827, 11831, 11833, 11839, 11863, 11867,
+      11887, 11897, 11903, 11909, 11923, 11927, 11933, 11939, 11941, 11953, 11959, 11969,
+      11971, 11981, 11987]
+  | 24 => [
+      12007, 12011, 12037, 12041, 12043, 12049, 12071, 12073, 12097, 12101, 12107, 12109,
+      12113, 12119, 12143, 12149, 12157, 12161, 12163, 12197, 12203, 12211, 12227, 12239,
+      12241, 12251, 12253, 12263, 12269, 12277, 12281, 12289, 12301, 12323, 12329, 12343,
+      12347, 12373, 12377, 12379, 12391, 12401, 12409, 12413, 12421, 12433, 12437, 12451,
+      12457, 12473, 12479, 12487, 12491, 12497]
+  | 25 => [
+      12503, 12511, 12517, 12527, 12539, 12541, 12547, 12553, 12569, 12577, 12583, 12589,
+      12601, 12611, 12613, 12619, 12637, 12641, 12647, 12653, 12659, 12671, 12689, 12697,
+      12703, 12713, 12721, 12739, 12743, 12757, 12763, 12781, 12791, 12799, 12809, 12821,
+      12823, 12829, 12841, 12853, 12889, 12893, 12899, 12907, 12911, 12917, 12919, 12923,
+      12941, 12953, 12959, 12967, 12973, 12979, 12983]
+  | 26 => [
+      13001, 13003, 13007, 13009, 13033, 13037, 13043, 13049, 13063, 13093, 13099, 13103,
+      13109, 13121, 13127, 13147, 13151, 13159, 13163, 13171, 13177, 13183, 13187, 13217,
+      13219, 13229, 13241, 13249, 13259, 13267, 13291, 13297, 13309, 13313, 13327, 13331,
+      13337, 13339, 13367, 13381, 13397, 13399, 13411, 13417, 13421, 13441, 13451, 13457,
+      13463, 13469, 13477, 13487, 13499]
+  | 27 => [
+      13513, 13523, 13537, 13553, 13567, 13577, 13591, 13597, 13613, 13619, 13627, 13633,
+      13649, 13669, 13679, 13681, 13687, 13691, 13693, 13697, 13709, 13711, 13721, 13723,
+      13729, 13751, 13757, 13759, 13763, 13781, 13789, 13799, 13807, 13829, 13831, 13841,
+      13859, 13873, 13877, 13879, 13883, 13901, 13903, 13907, 13913, 13921, 13931, 13933,
+      13963, 13967, 13997, 13999]
+  | 28 => [
+      14009, 14011, 14029, 14033, 14051, 14057, 14071, 14081, 14083, 14087, 14107, 14143,
+      14149, 14153, 14159, 14173, 14177, 14197, 14207, 14221, 14243, 14249, 14251, 14281,
+      14293, 14303, 14321, 14323, 14327, 14341, 14347, 14369, 14387, 14389, 14401, 14407,
+      14411, 14419, 14423, 14431, 14437, 14447, 14449, 14461, 14479, 14489]
+  | 29 => [
+      14503, 14519, 14533, 14537, 14543, 14549, 14551, 14557, 14561, 14563, 14591, 14593,
+      14621, 14627, 14629, 14633, 14639, 14653, 14657, 14669, 14683, 14699, 14713, 14717,
+      14723, 14731, 14737, 14741, 14747, 14753, 14759, 14767, 14771, 14779, 14783, 14797,
+      14813, 14821, 14827, 14831, 14843, 14851, 14867, 14869, 14879, 14887, 14891, 14897,
+      14923, 14929, 14939, 14947, 14951, 14957, 14969, 14983]
+  | 30 => [
+      15013, 15017, 15031, 15053, 15061, 15073, 15077, 15083, 15091, 15101, 15107, 15121,
+      15131, 15137, 15139, 15149, 15161, 15173, 15187, 15193, 15199, 15217, 15227, 15233,
+      15241, 15259, 15263, 15269, 15271, 15277, 15287, 15289, 15299, 15307, 15313, 15319,
+      15329, 15331, 15349, 15359, 15361, 15373, 15377, 15383, 15391, 15401, 15413, 15427,
+      15439, 15443, 15451, 15461, 15467, 15473, 15493, 15497]
+  | 31 => [
+      15511, 15527, 15541, 15551, 15559, 15569, 15581, 15583, 15601, 15607, 15619, 15629,
+      15641, 15643, 15647, 15649, 15661, 15667, 15671, 15679, 15683, 15727, 15731, 15733,
+      15737, 15739, 15749, 15761, 15767, 15773, 15787, 15791, 15797, 15803, 15809, 15817,
+      15823, 15859, 15877, 15881, 15887, 15889, 15901, 15907, 15913, 15919, 15923, 15937,
+      15959, 15971, 15973, 15991]
+  | 32 => [
+      16001, 16007, 16033, 16057, 16061, 16063, 16067, 16069, 16073, 16087, 16091, 16097,
+      16103, 16111, 16127, 16139, 16141, 16183, 16187, 16189, 16193, 16217, 16223, 16229,
+      16231, 16249, 16253, 16267, 16273, 16301, 16319, 16333, 16339, 16349, 16361, 16363,
+      16369, 16381, 16411, 16417, 16421, 16427, 16433, 16447, 16451, 16453, 16477, 16481,
+      16487, 16493]
+  | 33 => [
+      16519, 16529, 16547, 16553, 16561, 16567, 16573, 16603, 16607, 16619, 16631, 16633,
+      16649, 16651, 16657, 16661, 16673, 16691, 16693, 16699, 16703, 16729, 16741, 16747,
+      16759, 16763, 16787, 16811, 16823, 16829, 16831, 16843, 16871, 16879, 16883, 16889,
+      16901, 16903, 16921, 16927, 16931, 16937, 16943, 16963, 16979, 16981, 16987, 16993]
+  | 34 => [
+      17011, 17021, 17027, 17029, 17033, 17041, 17047, 17053, 17077, 17093, 17099, 17107,
+      17117, 17123, 17137, 17159, 17167, 17183, 17189, 17191, 17203, 17207, 17209, 17231,
+      17239, 17257, 17291, 17293, 17299, 17317, 17321, 17327, 17333, 17341, 17351, 17359,
+      17377, 17383, 17387, 17389, 17393, 17401, 17417, 17419, 17431, 17443, 17449, 17467,
+      17471, 17477, 17483, 17489, 17491, 17497]
+  | 35 => [
+      17509, 17519, 17539, 17551, 17569, 17573, 17579, 17581, 17597, 17599, 17609, 17623,
+      17627, 17657, 17659, 17669, 17681, 17683, 17707, 17713, 17729, 17737, 17747, 17749,
+      17761, 17783, 17789, 17791, 17807, 17827, 17837, 17839, 17851, 17863, 17881, 17891,
+      17903, 17909, 17911, 17921, 17923, 17929, 17939, 17957, 17959, 17971, 17977, 17981,
+      17987, 17989]
+  | 36 => [
+      18013, 18041, 18043, 18047, 18049, 18059, 18061, 18077, 18089, 18097, 18119, 18121,
+      18127, 18131, 18133, 18143, 18149, 18169, 18181, 18191, 18199, 18211, 18217, 18223,
+      18229, 18233, 18251, 18253, 18257, 18269, 18287, 18289, 18301, 18307, 18311, 18313,
+      18329, 18341, 18353, 18367, 18371, 18379, 18397, 18401, 18413, 18427, 18433, 18439,
+      18443, 18451, 18457, 18461, 18481, 18493]
+  | 37 => [
+      18503, 18517, 18521, 18523, 18539, 18541, 18553, 18583, 18587, 18593, 18617, 18637,
+      18661, 18671, 18679, 18691, 18701, 18713, 18719, 18731, 18743, 18749, 18757, 18773,
+      18787, 18793, 18797, 18803, 18839, 18859, 18869, 18899, 18911, 18913, 18917, 18919,
+      18947, 18959, 18973, 18979]
+  | 38 => [
+      19001, 19009, 19013, 19031, 19037, 19051, 19069, 19073, 19079, 19081, 19087, 19121,
+      19139, 19141, 19157, 19163, 19181, 19183, 19207, 19211, 19213, 19219, 19231, 19237,
+      19249, 19259, 19267, 19273, 19289, 19301, 19309, 19319, 19333, 19373, 19379, 19381,
+      19387, 19391, 19403, 19417, 19421, 19423, 19427, 19429, 19433, 19441, 19447, 19457,
+      19463, 19469, 19471, 19477, 19483, 19489]
+  | 39 => [
+      19501, 19507, 19531, 19541, 19543, 19553, 19559, 19571, 19577, 19583, 19597, 19603,
+      19609, 19661, 19681, 19687, 19697, 19699, 19709, 19717, 19727, 19739, 19751, 19753,
+      19759, 19763, 19777, 19793, 19801, 19813, 19819, 19841, 19843, 19853, 19861, 19867,
+      19889, 19891, 19913, 19919, 19927, 19937, 19949, 19961, 19963, 19973, 19979, 19991,
+      19993, 19997]
+  | 40 => [
+      20011, 20021, 20023, 20029, 20047, 20051, 20063, 20071, 20089, 20101, 20107, 20113,
+      20117, 20123, 20129, 20143, 20147, 20149, 20161, 20173, 20177, 20183, 20201, 20219,
+      20231, 20233, 20249, 20261, 20269, 20287, 20297, 20323, 20327, 20333, 20341, 20347,
+      20353, 20357, 20359, 20369, 20389, 20393, 20399, 20407, 20411, 20431, 20441, 20443,
+      20477, 20479, 20483]
+  | 41 => [
+      20507, 20509, 20521, 20533, 20543, 20549, 20551, 20563, 20593, 20599, 20611, 20627,
+      20639, 20641, 20663, 20681, 20693, 20707, 20717, 20719, 20731, 20743, 20747, 20749,
+      20753, 20759, 20771, 20773, 20789, 20807, 20809, 20849, 20857, 20873, 20879, 20887,
+      20897, 20899, 20903, 20921, 20929, 20939, 20947, 20959, 20963, 20981, 20983]
+  | 42 => [
+      21001, 21011, 21013, 21017, 21019, 21023, 21031, 21059, 21061, 21067, 21089, 21101,
+      21107, 21121, 21139, 21143, 21149, 21157, 21163, 21169, 21179, 21187, 21191, 21193,
+      21211, 21221, 21227, 21247, 21269, 21277, 21283, 21313, 21317, 21319, 21323, 21341,
+      21347, 21377, 21379, 21383, 21391, 21397, 21401, 21407, 21419, 21433, 21467, 21481,
+      21487, 21491, 21493, 21499]
+  | 43 => [
+      21503, 21517, 21521, 21523, 21529, 21557, 21559, 21563, 21569, 21577, 21587, 21589,
+      21599, 21601, 21611, 21613, 21617, 21647, 21649, 21661, 21673, 21683, 21701, 21713,
+      21727, 21737, 21739, 21751, 21757, 21767, 21773, 21787, 21799, 21803, 21817, 21821,
+      21839, 21841, 21851, 21859, 21863, 21871, 21881, 21893, 21911, 21929, 21937, 21943,
+      21961, 21977, 21991, 21997]
+  | 44 => [
+      22003, 22013, 22027, 22031, 22037, 22039, 22051, 22063, 22067, 22073, 22079, 22091,
+      22093, 22109, 22111, 22123, 22129, 22133, 22147, 22153, 22157, 22159, 22171, 22189,
+      22193, 22229, 22247, 22259, 22271, 22273, 22277, 22279, 22283, 22291, 22303, 22307,
+      22343, 22349, 22367, 22369, 22381, 22391, 22397, 22409, 22433, 22441, 22447, 22453,
+      22469, 22481, 22483]
+  | 45 => [
+      22501, 22511, 22531, 22541, 22543, 22549, 22567, 22571, 22573, 22613, 22619, 22621,
+      22637, 22639, 22643, 22651, 22669, 22679, 22691, 22697, 22699, 22709, 22717, 22721,
+      22727, 22739, 22741, 22751, 22769, 22777, 22783, 22787, 22807, 22811, 22817, 22853,
+      22859, 22861, 22871, 22877, 22901, 22907, 22921, 22937, 22943, 22961, 22963, 22973,
+      22993]
+  | 46 => [
+      23003, 23011, 23017, 23021, 23027, 23029, 23039, 23041, 23053, 23057, 23059, 23063,
+      23071, 23081, 23087, 23099, 23117, 23131, 23143, 23159, 23167, 23173, 23189, 23197,
+      23201, 23203, 23209, 23227, 23251, 23269, 23279, 23291, 23293, 23297, 23311, 23321,
+      23327, 23333, 23339, 23357, 23369, 23371, 23399, 23417, 23431, 23447, 23459, 23473,
+      23497]
+  | 47 => [
+      23509, 23531, 23537, 23539, 23549, 23557, 23561, 23563, 23567, 23581, 23593, 23599,
+      23603, 23609, 23623, 23627, 23629, 23633, 23663, 23669, 23671, 23677, 23687, 23689,
+      23719, 23741, 23743, 23747, 23753, 23761, 23767, 23773, 23789, 23801, 23813, 23819,
+      23827, 23831, 23833, 23857, 23869, 23873, 23879, 23887, 23893, 23899, 23909, 23911,
+      23917, 23929, 23957, 23971, 23977, 23981, 23993]
+  | 48 => [
+      24001, 24007, 24019, 24023, 24029, 24043, 24049, 24061, 24071, 24077, 24083, 24091,
+      24097, 24103, 24107, 24109, 24113, 24121, 24133, 24137, 24151, 24169, 24179, 24181,
+      24197, 24203, 24223, 24229, 24239, 24247, 24251, 24281, 24317, 24329, 24337, 24359,
+      24371, 24373, 24379, 24391, 24407, 24413, 24419, 24421, 24439, 24443, 24469, 24473,
+      24481, 24499]
+  | 49 => [
+      24509, 24517, 24527, 24533, 24547, 24551, 24571, 24593, 24611, 24623, 24631, 24659,
+      24671, 24677, 24683, 24691, 24697, 24709, 24733, 24749, 24763, 24767, 24781, 24793,
+      24799, 24809, 24821, 24841, 24847, 24851, 24859, 24877, 24889, 24907, 24917, 24919,
+      24923, 24943, 24953, 24967, 24971, 24977, 24979, 24989]
+  | 50 => [
+      25013, 25031, 25033, 25037, 25057, 25073, 25087, 25097, 25111, 25117, 25121, 25127,
+      25147, 25153, 25163, 25169, 25171, 25183, 25189, 25219, 25229, 25237, 25243, 25247,
+      25253, 25261, 25301, 25303, 25307, 25309, 25321, 25339, 25343, 25349, 25357, 25367,
+      25373, 25391, 25409, 25411, 25423, 25439, 25447, 25453, 25457, 25463, 25469, 25471]
+  | 51 => [
+      25523, 25537, 25541, 25561, 25577, 25579, 25583, 25589, 25601, 25603, 25609, 25621,
+      25633, 25639, 25643, 25657, 25667, 25673, 25679, 25693, 25703, 25717, 25733, 25741,
+      25747, 25759, 25763, 25771, 25793, 25799, 25801, 25819, 25841, 25847, 25849, 25867,
+      25873, 25889, 25903, 25913, 25919, 25931, 25933, 25939, 25943, 25951, 25969, 25981,
+      25997, 25999]
+  | 52 => [
+      26003, 26017, 26021, 26029, 26041, 26053, 26083, 26099, 26107, 26111, 26113, 26119,
+      26141, 26153, 26161, 26171, 26177, 26183, 26189, 26203, 26209, 26227, 26237, 26249,
+      26251, 26261, 26263, 26267, 26293, 26297, 26309, 26317, 26321, 26339, 26347, 26357,
+      26371, 26387, 26393, 26399, 26407, 26417, 26423, 26431, 26437, 26449, 26459, 26479,
+      26489, 26497]
+  | 53 => [
+      26501, 26513, 26539, 26557, 26561, 26573, 26591, 26597, 26627, 26633, 26641, 26647,
+      26669, 26681, 26683, 26687, 26693, 26699, 26701, 26711, 26713, 26717, 26723, 26729,
+      26731, 26737, 26759, 26777, 26783, 26801, 26813, 26821, 26833, 26839, 26849, 26861,
+      26863, 26879, 26881, 26891, 26893, 26903, 26921, 26927, 26947, 26951, 26953, 26959,
+      26981, 26987, 26993]
+  | 54 => [
+      27011, 27017, 27031, 27043, 27059, 27061, 27067, 27073, 27077, 27091, 27103, 27107,
+      27109, 27127, 27143, 27179, 27191, 27197, 27211, 27239, 27241, 27253, 27259, 27271,
+      27277, 27281, 27283, 27299, 27329, 27337, 27361, 27367, 27397, 27407, 27409, 27427,
+      27431, 27437, 27449, 27457, 27479, 27481, 27487]
+  | _ => []
+
+private def primeTable : List ℕ := (List.range 55).flatMap primeBlock
+
+private abbrev PrimeBlockCorrect (b : ℕ) : Prop :=
+  primeBlock b = (List.range' (500 * b) 500).filter fastPrime
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_0 : PrimeBlockCorrect 0 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_1 : PrimeBlockCorrect 1 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_2 : PrimeBlockCorrect 2 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_3 : PrimeBlockCorrect 3 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_4 : PrimeBlockCorrect 4 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_5 : PrimeBlockCorrect 5 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_6 : PrimeBlockCorrect 6 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_7 : PrimeBlockCorrect 7 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_8 : PrimeBlockCorrect 8 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_9 : PrimeBlockCorrect 9 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_10 : PrimeBlockCorrect 10 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_11 : PrimeBlockCorrect 11 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_12 : PrimeBlockCorrect 12 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_13 : PrimeBlockCorrect 13 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_14 : PrimeBlockCorrect 14 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_15 : PrimeBlockCorrect 15 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_16 : PrimeBlockCorrect 16 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_17 : PrimeBlockCorrect 17 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_18 : PrimeBlockCorrect 18 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_19 : PrimeBlockCorrect 19 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_20 : PrimeBlockCorrect 20 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_21 : PrimeBlockCorrect 21 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_22 : PrimeBlockCorrect 22 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_23 : PrimeBlockCorrect 23 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_24 : PrimeBlockCorrect 24 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_25 : PrimeBlockCorrect 25 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_26 : PrimeBlockCorrect 26 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_27 : PrimeBlockCorrect 27 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_28 : PrimeBlockCorrect 28 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_29 : PrimeBlockCorrect 29 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_30 : PrimeBlockCorrect 30 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_31 : PrimeBlockCorrect 31 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_32 : PrimeBlockCorrect 32 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_33 : PrimeBlockCorrect 33 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_34 : PrimeBlockCorrect 34 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_35 : PrimeBlockCorrect 35 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_36 : PrimeBlockCorrect 36 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_37 : PrimeBlockCorrect 37 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_38 : PrimeBlockCorrect 38 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_39 : PrimeBlockCorrect 39 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_40 : PrimeBlockCorrect 40 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_41 : PrimeBlockCorrect 41 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_42 : PrimeBlockCorrect 42 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_43 : PrimeBlockCorrect 43 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_44 : PrimeBlockCorrect 44 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_45 : PrimeBlockCorrect 45 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_46 : PrimeBlockCorrect 46 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_47 : PrimeBlockCorrect 47 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_48 : PrimeBlockCorrect 48 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_49 : PrimeBlockCorrect 49 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_50 : PrimeBlockCorrect 50 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_51 : PrimeBlockCorrect 51 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_52 : PrimeBlockCorrect 52 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_53 : PrimeBlockCorrect 53 := by decide +kernel
+
+set_option maxRecDepth 4000 in
+set_option maxHeartbeats 1500000 in
+private theorem primeBlock_54 : PrimeBlockCorrect 54 := by decide +kernel
+
+
+private theorem primeBlocks_checked (b : ℕ) (hb : b < 55) : PrimeBlockCorrect b := by
+  interval_cases b
+  · exact primeBlock_0
+  · exact primeBlock_1
+  · exact primeBlock_2
+  · exact primeBlock_3
+  · exact primeBlock_4
+  · exact primeBlock_5
+  · exact primeBlock_6
+  · exact primeBlock_7
+  · exact primeBlock_8
+  · exact primeBlock_9
+  · exact primeBlock_10
+  · exact primeBlock_11
+  · exact primeBlock_12
+  · exact primeBlock_13
+  · exact primeBlock_14
+  · exact primeBlock_15
+  · exact primeBlock_16
+  · exact primeBlock_17
+  · exact primeBlock_18
+  · exact primeBlock_19
+  · exact primeBlock_20
+  · exact primeBlock_21
+  · exact primeBlock_22
+  · exact primeBlock_23
+  · exact primeBlock_24
+  · exact primeBlock_25
+  · exact primeBlock_26
+  · exact primeBlock_27
+  · exact primeBlock_28
+  · exact primeBlock_29
+  · exact primeBlock_30
+  · exact primeBlock_31
+  · exact primeBlock_32
+  · exact primeBlock_33
+  · exact primeBlock_34
+  · exact primeBlock_35
+  · exact primeBlock_36
+  · exact primeBlock_37
+  · exact primeBlock_38
+  · exact primeBlock_39
+  · exact primeBlock_40
+  · exact primeBlock_41
+  · exact primeBlock_42
+  · exact primeBlock_43
+  · exact primeBlock_44
+  · exact primeBlock_45
+  · exact primeBlock_46
+  · exact primeBlock_47
+  · exact primeBlock_48
+  · exact primeBlock_49
+  · exact primeBlock_50
+  · exact primeBlock_51
+  · exact primeBlock_52
+  · exact primeBlock_53
+  · exact primeBlock_54
+
+private theorem primeBlock_eq_filter (b : ℕ) (hb : b < 55) :
+    primeBlock b = (List.range' (500 * b) 500).filter (fun p => decide p.Prime) := by
+  rw [show primeBlock b = _ from primeBlocks_checked b hb]
+  apply List.filter_congr
+  intro p hp
+  have hbound := (List.mem_range'_1.mp hp).2
+  apply Bool.eq_iff_iff.mpr
+  simpa only [decide_eq_true_eq] using (fastPrime_spec (n := p) (by omega))
+
+private theorem primeTable_eq_filter :
+    primeTable = (List.range cutoff).filter (fun p => decide p.Prime) := by
+  have combine (k : ℕ) (hk : k ≤ 55) :
+      (List.range k).flatMap primeBlock =
+        (List.range' 0 (500 * k)).filter (fun p => decide p.Prime) := by
+    induction k with
+    | zero => rfl
+    | succ k ih =>
+      rw [List.range_succ, List.flatMap_append, List.flatMap_singleton,
+        ih (by omega), primeBlock_eq_filter k (by omega),
+        show 500 * (k + 1) = 500 * k + 500 by omega, ← List.range'_append_1, List.filter_append]
+      simp
+  simpa [primeTable, cutoff, List.range_eq_range'] using combine 55 (by decide)
+
+-- Each prime fits in 15 bits. A packed copy avoids rebuilding the array for every lookup.
+private def primeBits : ℕ :=
+  0xd6bfad675abeb41d673acb7593eb23d623ac3f582eae7d5c3ab27560eaa3d527aa47546ea87d4f7a9d7534ea67d497a8f751bea2bd40fa7df4f2e9e3d3bfa74f4e2e9c1d377a6d74d9e9a3d32fa6274c1e971d2d7a5974a7e949d28fa50f497e929d22fa437485e901d1ffa3bf476e8e1d1afa347462e8bdd163a27f44ce887d0e3a1af434e863d0bba16742be84dd097a11741fe83bd073a0b740be811d013a00f3f2e7dfcf9b9f073dee7abcf239e173c0e779cedf9d6f3a8e745ce7f9cdf398e727ce3f9c67389e703cdeb9baf371e6d1cd9b9b1735ce6b5cd379a5f34ae68bcd1399f7339e661ccb79937323e641cc7798c7314e61dcc0f98072ffe5fbcbe7978f2e2e5b9cb5b96972d0e593cb1f96372bee571cabf955f2a9e54dca9794ff29ce52fca439447285e4f9c9ef93c726de4c9c98f9307255e4a3c93f924f246e485c8eb919f22ee44fc893910f21ce42bc84f908720ae409c80790071fae3efc7d78fa71ece3c5c7838ecf1bfe37dc6ef8dc71b6e367c6bf8d3f1a1e341c65f8c7718be30dc60b8bff17de2e9c5bb8b6f16be2d5c55b8a9714fe29bc52b8a37141e265c4bf894f128e24bc48388ef113e221c43b885f104e1ffc3e387870e6e1c9c38f86d70cee193c323862f0c3e179c2df856f0abe155c29784e7096e11bc227843f084e0f5c1d3837f06ce0cdc17f82ef056e09dc10b81e7039e06bc0cb817f029e037c05f808f008dffbbfcf7f8efeadfcfbf8b7ef6fd9dfa1bf337e56fbddf77becb7d8efaedf57be8f7ceef9adf33be4f7c46f84defdbdb37aeef5bdeafbd4b7a7ef45de85bceb79cef34de57bc937916f1cde31bc5b78aef13de21bc37784ef06de07bbfb77c6ef5ddddbbaf774eee3ddc1bb7376b6ed4dda3bb2b75e6eb6dd67bacb756eeaadd4fba8f7506e9edd31ba33745ee89dd0bba0b73e6e76dcddb9af7346e64dcc3b97f72f6e53dc89b90f71f6e3bdc75b8df7146e26dc4bb88f70e6e19dc2fb8537076e07dc0bb8137016dfedbf3b7e36faedeadbc9b7636e8edcbdb87b6f36d9eda5db49b67b6caed92db1fb6336c3ed80dafdb5f76bbed72dad3b5776aa6d51daa1b53b6a56d42da7fb4ef699ed2dda4db47768bed14da1fb42f684ed08da0db40367fecfad9f3b3db67a6cf1d9dbb3a366f6cd9d9b1b33f6666cc4d97bb2eb6576cabd94db2976516c90d91bb22f640ec7fd8f9b1e3637ec6ad8d3b18f6306c5ed8b5b15762a6c51d897b11b61eec39d86fb0db6176c2dd855b05b60aec13d815b01f6036c01d7efafcb5f4ebe8d7c5af6b5ebebd4d7a1af135df6bbbd76daec35d7eba6d747ae475c7eb89d70bae0f5c16b80d6ffade75b9eb6ad6b1ad5b5a6eb47d68dad135a0eb3ad671acd7597eb2ed64dac9758feb1cd633ac5f588eb0bd615ac1f582eafed5f3abdb579eaecd5c9ab6f56c6ad4d597ab0b55e6ab7d567aac7556eaa8d54faa7b54e6a95d527aa375436a83d4fda9ef53aea74d4dfa9a35316a59d4a9a93b5246a47d471a8db51aea30d45fa8ab514ea24d441a87750dea1ad419a8275046a06d3ffa7f74fd69f9d3efa7d34f6e9dcd3aba73f4e669cad38fa70f4e0e9c0d363a6bb4d2e9a3d345a6834c8e98ed315a5ff4bae972d2dba5934b1e961d2bba5634aae952d29da52f4a4e940d273a4db4986925d245a487489e90fd21ba4334856909d209a3ef47d68f1d1dfa3a7472e8e0d1b9a34f468e8d0d197a31f46268bcd171a293451e89ad125a247445e888d10da217441e87dd0efa1db438e86ad0c9a16f428684fd093a10741de838d053a08f411681fd035a053407680dd0039fff3ff67edcfd99f9f3eee7dbcfaf9f533e967c8cf879f0b3e067bdcf759edb3d9e7b1cf499e7f3cb6792cf199e133c1e77dcee99daf3b46766cec19d6b3ace757cea19d373a56748ce8b9d0b39e6733ce5f9ca7393e71ece379c6b38ae70ece199c2f382e702cdfb9bf337b66f0cdd79b9f37266d9cdb19b3736566c6cd839b0335ae6b2cd599aa33506699cd2f9a53349e68dcd0f9a0b33f6679ccf199cf3386666cc999927323663fcc7998e7319e630cc5798ab312e619cc2d9843306e60acc0f981b301e600cbf797e32fa65f2cbe397bf2f765eccbcb977f2eee5dacbb3975b2e165bbcb6d96cb2d665a4cb4396772cc6592cb1f96272c36585cb0795df2bb656dcad5958b2b0e558ca8f95132a1e540ca7d94d7297652bca45948328e6511ca1d941f280e4f3c9e593c3277e4e9c9b59357265e4b9c96d92d3258e4aac945927b24de495c91f92332436481c8f791df2396466c8b99143226e44bc87990db21ae42dc85990ab211e41ec831903b2066409c80b900f20063fdc7ed8fc31f763e5c7c38f7f1ec63d2c7998f131e1e3c1c77d8ee31dbe3aec7518e9b1d2e39cc7358e5f1ca6391c7178e1f1c1637cc6e58dbf1b56369c6cf8d931b1e358c6a98d3b1a36345c6818cff19ee33cc65d8c8b190e31ec6398c67189e312c6138c13180e300c5f78beb17be2f1c5d98b8f16ee2d7c5ad8b47163e2bfc57d8aef15862aac5538a931506298c52b8a271446282c4fb89f3136e26bc4c9897f12f6256c4ab894b1286247c48388df119622cc45388a3112e222c43f887710a6211c417881710261fcc3f187db0fae1f3c3e1879f0f1e1dec3b5875f0ea61d2c393871b0e2e1b4c357869f0ce619bc333864f0c9618fc30f860f0bc6171c2dd85a70b2e162c2b5853b0a5e148c289850b0a0e13ec27384c3096e12ac253848708be114c223843f0866103c20583f307ce0f7c1e7839706fe0dec1b78357064e0bdc17782d705960acc13f827704d6099c121822b0446085c10981f303de075c0df81b702f605bc0b18153028e048c08780db019e030c05d808b010e01fc03180570096010c01b7ffaffc5ff5bfe97fbaff4dfe6bfbf7f5afe45fc5bf7d7ef2fd9dfb2bf5f7eb2fd05f9ebf3b7e6efc35f85beff7ddefb9df70bedb7daefb25f62bec37d7efaf5f5cbea17d0efa05f3bbe657cc6f95df20be337c5ef8a5f11be1d7c22f83df04be057be6f73dee4bdc17b76f6d5ed7bdab7b3af65dec8bd857af6f5e5ebabd737adef50de9fbd377a66f4b5e90bd1f7a36f465e86bd0379eef3c5e6fbcdd79a2f31de5fbcb5794ef25de44bc8578e2f1ade32bc5b78a6f13de21bc357852f07de0bbc11781af005dffbbf577c6ef85debbbd17796ef0dddcbbb7775aee9ddd2bb9f7736ee25dc0bb7b76e2ed7ddacbb53768aece5d96bb237642ec6dd88bb0375faebcdd75bae575c2eb55d66bab77552ea95d43ba7974dae99dd31ba5b74a2e92dd18ba2b744ee87dd0aba137406e7edcf7b9eb73cae775ce6b9bf7376e6cdcd7b9a77342e66dccab9917316e60dcbeb97972d6e56dca6b941727ae4bdc94b9257246e475c80b8ff71c6e385c6eb8d771aae33dc64b8c5716ee29dc4cb88f70fae1c5c37b86570bee15dc29b84b708ee105c1ab8337042e02dc02b7f76fe6dfc5befb7d56f92deadbd4b7a36f1addfdbbab7616ebadd3dba4b7456e7edc6db83b7036e02dbddb74b6e36da2db35b5db6b96d5edab5b47b68b6cdad9adb30b6596ca6d93db26b63b6c6ed8d5b18b6236c22d81db02b5ef6bced775aeab5c36b7ed6f5adbb5a16b36d665ac7b58d6b02d5f5abdb5776ae2d5bdab2b5516a82d4eda99b52d6a3ad45da84b4ff69e2d385a69b4c96976d2bda52b49d692ed245a45b48168dad1a5a31b45768aad115a1bb41b6832d04da07b40167facfc59f5b3d36796cf059dcb3ad6746ce859c1b37f66f2cdcd9b5b36766becd6d9a3b341666accbd995b325660ecbe5979b2ed65d2cb45967b2cb6592cadd959b2ad654eca7d94cb28d64f6c9dd93ab26f64d6c98d92eb259646ac8a590eb217642ac8258ffb1f763dac76d8eab1c76386c6c58d4b19f6332c6458bfb17362dac59d8b0b15d6296c5158a1b139625ac49d890b1196212c40d87eb0fb61dec39586fb0d761a2c32d863b0bf6172c2a5851b0956122c21583eb07960e2c19d82db05960aac0ed81bb0296046c035800aff95feabfb57f3afdd5fb6bf457e7afc35f66bead7d2af835f02bdf57baaf6f5eaebd457a6af4b5e8abd05794af275e22bc2d784af055dd6bb9d769aecd5d86bb0575baeb15d4aba8d74eae975d26ba1573fae795cdeb96d72bae3f5c72b8dd719ae2d5c4ab87d70cae0d5c0eb80d700addf5ba6b71d6e2adb55b66b6a56d0ad9d5b12b5c56b2ad615a9ab5256a1ad3b5a3eb475683acff59deb3a5671ace159b6b33d665acb75966b2b564fac93590eb20563bac6958b2b15d620ac39586ab0bd611ac17581eb0255feabf957e6afad5f3abcd577aaea55d2aba35732ae5d5c6ab7b56deadb55b4ab55569ead2d59fab3d5666acc5593ab1355f6abc5575aae355baab35562aabb5572aa7554baa8b5512aa0d539aa6d54d6a99552faa55549ea8bd512aa1d5426a8054f9a9ed53d2a78d4eba9d55386a6fd4d5a9a75342a66d4c7a9875306a5d54b7a96952caa5754a3a93f5246a485488a9055206a3dd476a8df51b6a36546aa8c1517aa2ed44fa8975102a1d5433a86150baa16d428a849507ea0f5418a821503ea06d409a80d500ea00d3f7a7e34fa29f153e0a7b94f669ebd3d3a79d4f369e553bfa7774ee69db53b5a75f4eaa9d4d3a6a7374e6a9c6538ba6f54dde9b7536aa6cb4d929b0d359a6ad4d3e9a6d347a6834d0299ed337a6694cca9965329a64b4c7e98ed31aa6294c4e9855307a60b4c0a97e52fba5e14bb2973d2e6a5bd4b6296ad2cfa59d4b2e964d2c6a5814ae6953d2a5a5434a7a94c5293a5194a26941d280a4fb49ee93d526fa4dd49b2935d266a4cb498a92ed25aa4af4942926d242a47f48fa91e5235a46748be9135221a441487a90a520ca417481690151fca3f347de8f8d1eea3d547928f151dfa3b1475a8e9d1caa38f47068dad1b1a35946a68d451a2a33546668cbd194a32746168c25181a2f745da8b95170a2db457a8add151a29f453a8a45143a28544fe89d5139a26744c6893d125a239446288ad112a2214436883d104a20343f687d50f8a1e943ca87750eba1c7438286d50d9a1af4342865d0caa18542fa85cd0afa15b42b2853d0a4a141426a844d086a0ff41f683bd076a0e741c68315061a0b9416282ad050a08940fa81dd034a06540c6817d028a04d408e80cd016a029404e807500da0113ffe7fccff59fe73fc27f4cfdd9fb53f5e7e94fce9f993f2e7e44fc29f7b3eea7d9cfa89f4b3e927ce4f8d9f0f3e1a7c04f7e9ef73dde7b8cf6e9ecb3d8e7b14f609ebb3d5a7a84f4a9e8f3d1279c4f369e4f3c9a7924f1e9e2f3c567894f0b9e133c16781cf009df93bea7784eed9dd73b8a76dced99da73b4a767cecc9d953b12761cebe9d7b3aea75c4eb49d633aba754cea59d413a7e74e4e9a9d233a42746ce849cf939e67384e649cb7396a7294e519c99391a722ce409c7338aa713ce259c45387a70cce169c2b384e7064e099c0937ee6fbcdec9bd737a26f14ddf9ba7373a6e44dc19b7f36e66dacdb29b5936aa6d3cda39b4136766cdcd989b2f364a6c8cd829aff35f66bccd719ad735aa6b3cd649ab935626ab4d559aa735266a24d439a7d34f669acd349a51349a68fcd1a9a2f345a688cd109a1734226814d0199fd33da676cce799c7336a66c4cd599a933466664ccb9993330265e4cad995132926514c99993132366454c7e98f531d66394c6f98d931ae6344c6398c1317262ccc5698a7313a626cc47988530fe61f4c3b987130ce6154c269849308660ecc1b9835303a604cc0397ff2fea5fccbf497e12faa5f2cbe497bf2f725eccbd2979f2f365e54bc6977b2eee5d8cbae97412e665c9cb91970f2e125be4b7b96ed2dd65b94b7096db2db25b4cb6796c32d7a5ad4b5796a92d3e5a5cb4996752cde59b4b3496552c9e5914b1e96392c665894b0d96192c2a584cb0796092c0e57dcaeb95cd2b8a5704add95b52b36565cac8958f2b0655fcabe956b2ace5594aaf95492a865504a9e95372a5654a4a92951f2a2e5444a85950529ce538ca6a94cb297a52dca5894a1293e5264a46947528e251bca359459289a5114a1d9433285e5084a0d93ff27f24fcc9f693eb27be4f649ea93c327764ebc9cf939d27264e449c5938727024dec9b6936926ce4d749ab934f26924d149a19337265a4c9c98c930d260e4bf496f92d1259a4b0495f92b9256a4acc9579297251e49f493c927324e2497c9299247248248dc918922b2452488c90f921d241a47ec8fa91ef23ce475c8e891c5238646ac8d391a52342466c8c69183230245bc8b4916322be45648a39145227244b489391152216441487e90f321e2439c86490c1217642c485790a5214642748499091210e421483d907920e641a4828903f207a40e481590252042407c80790031ffa3fec7f78fe91fb23f4c7e88fbb1f6a3ecc7d68fa71f463e847ca8f7f1ed63d9c7ad8f591ea63d3c7a68f471e863cc47948f251e2e3c347858f071df23bbc7768edb1daa3b447618eb91d6e3ac474d8e951d1e3a1c73e8e751ce239ac72e8e591cae392c71d8e351c5e389c7108e1d1c2e38246ff8dfd1be6379c6f28ddb1baa374c6e68dc91b8e36f46db8dab1b4636346c58d871b0a36046bc8d691aaa353c69f8d3d1a5a34ac6908d1f1a26343c6818d0119f633dc6788ceb19ca338c6638cbb197232d46598c9d192a32446448c8318ee31cc6368c6118be316c6208c31185e30946088c0b180e2fec5fa8be917c22f745e78bcb17862ee45db8b9b17322e4c5c68b8916f62dbc5b28b5d16ae2d445a38b3f165a2ca45918b1b162a2c445818af315e22bb45738ae515b22b3c5608abd156a2aac5548a9f15322a5c5498a8b150a2a0453f8a7b14ea29bc5338a6314c2295c5248a3d147228c45108a1f142627f44fb89f513de27ac4f189d9138e26b44d489a31336263c4c4898512ee25c44b5895f12b225544a7894d1292250c49a892f12562494491891d120e241447c88f511de23a447088dd11b6232c46188bf117a22b4452889f1136220c438886910be217442c885310a2210441f88331052209c4118821102a203c40287f70fda1fac3f087db0fa61f3c3e687c90f861eec3da879f0f3a1e343c587790ee61db43b087570eaa1d443a7874b0e8a1cdc393871f0e261c2437e86fb0dee1bc436f86d90da61b3436286bb0d721ab435186a10d3a1a14341867f0cf2199432d86550ca6193432486470c8218f4317862b0c46187c30b86110c1a181c2fd85f30bce176c2ea85d10b9e172c2e485bf0b6616b42d585a70b3e16642ca85930b1e16042bb85650aba155c2a8852f0a52149c28d85170a2a144428585090a0613fc27e84eb09c2135426784cd098e130425e84b10952128c24e84930916120423f846908c6117422a844f08921114221843f085a109c212841b0832103c204840707fa0fec1fa83f107ca0f7c1eb83d107960f1c1dc83b3075a0ea41d08397071e0e2c1bb837306e20db41af835b06b20d541a3833d06760cdc19a832b06520c74189830506020be417a82ef05ce0b8c16e82d7059e0b1415e82b305560a94150829505260a341438283050209dc135826904ca097c12c825704a2092c120823b047208cc1168223043a082c10481fd03ee07cc0f581e703be074c0e781cd039207040dd81b7036206bc0d281a3033206440c6818502fe05ec0ba816f02ce05840ae815b02a2052c09e8139026e04cc092811b02320454087810d020e040407d80f101de03a407280e301be034c06380c5018202fc05a80b3015a029c051809d012e02540458089010601fc038806d00d6019c032806100b2014c0278049008e010c01e803b006a00bc0158029004a007c00e801700260044006800b000e00140018002
+
+private def primeAt (k : ℕ) : ℕ := (primeBits >>> (15 * k)) % 32768
+
+private def pack (xs : List ℕ) : ℕ := xs.foldr (fun p rest => p + 32768 * rest) 0
+
+set_option maxRecDepth 16000 in
+set_option maxHeartbeats 3000000 in
+private theorem primeBits_eq : primeBits = pack primeTable := by decide +kernel
+
+private theorem pack_getD (xs : List ℕ) (hxs : ∀ p ∈ xs, p < 32768) (k : ℕ) :
+    (pack xs / 32768 ^ k) % 32768 = xs.getD k 0 := by
+  induction xs generalizing k with
+  | nil => simp [pack]
+  | cons p ps ih =>
+    have hp := hxs p (by simp)
+    cases k with
+    | zero => simp [pack, Nat.add_mul_mod_self_left, Nat.mod_eq_of_lt hp]
+    | succ k =>
+      change ((p + 32768 * pack ps) / 32768 ^ (k + 1)) % 32768 = ps.getD k 0
+      rw [pow_succ', ← Nat.div_div_eq_div_mul, Nat.add_mul_div_left _ _ (by decide),
+        Nat.div_eq_of_lt hp, zero_add]
+      exact ih (fun q hq => hxs q (List.mem_cons_of_mem _ hq)) k
+
+private theorem primeAt_eq_lookup (k : ℕ) : primeAt k = primeTable.getD k 0 := by
+  rw [primeAt, Nat.shiftRight_eq_div_pow, pow_mul, primeBits_eq]
+  change (pack primeTable / 32768 ^ k) % 32768 = _
+  apply pack_getD
+  intro p hp
+  rw [primeTable_eq_filter] at hp
+  have hp' := List.mem_range.mp (List.mem_filter.mp hp).1
+  exact hp'.trans (by decide : cutoff < 32768)
+
+private theorem primeCount_bound : 3000 ≤ Nat.count Nat.Prime cutoff := by
+  rw [Nat.count, List.countP_eq_length_filter, ← primeTable_eq_filter]
+  decide +kernel
+
+private theorem primeAt_eq_nth {k : ℕ} (hk : k < 3000) :
+    primeAt k = Nat.nth Nat.Prime k := by
+  let clipped (p : ℕ) : Prop := p.Prime ∧ p < cutoff
+  let (p : ℕ) : Decidable (clipped p) := inferInstanceAs (Decidable (_ ∧ _))
+  have hfinite : (Set.ofPred clipped).Finite :=
+    (Set.finite_lt_nat cutoff).subset (fun _ hp => hp.2)
+  have hcountBound := hk.trans_le primeCount_bound
+  set p := Nat.nth Nat.Prime k
+  have hp : p.Prime := Nat.prime_nth_prime k
+  have hsmall : p < cutoff := Nat.nth_lt_of_lt_count hcountBound
+  have hcount : Nat.count clipped p = Nat.count Nat.Prime p := by
+    rw [Nat.count_eq_card_filter_range, Nat.count_eq_card_filter_range]
+    congr 1
+    ext j
+    simp only [Finset.mem_filter, Finset.mem_range, clipped]
+    exact ⟨fun h => ⟨h.1, h.2.1⟩, fun h => ⟨h.1, h.2, h.1.trans hsmall⟩⟩
+  rw [show Nat.count Nat.Prime p = k from Nat.count_nth_of_infinite Nat.infinite_setOfPred_prime k]
+    at hcount
+  have hnth : Nat.nth clipped k = p := by
+    rw [← hcount]
+    exact Nat.nth_count (p := clipped) ⟨hp, hsmall⟩
+  have hsort : primeTable = hfinite.toFinset.sort := by
+    rw [primeTable_eq_filter]
+    apply List.Perm.eq_of_pairwise' (r := (· ≤ ·))
+    · exact (List.pairwise_lt_range.imp Nat.le_of_lt).filter _
+    · exact Finset.pairwise_sort _ _
+    · apply (List.perm_ext_iff_of_nodup (List.nodup_range.filter _)
+        (Finset.sort_nodup _ _)).mpr
+      intro j
+      simp [clipped, and_comm]
+  rw [primeAt_eq_lookup, ← hnth, Nat.nth_eq_getD_sort hfinite, ← hsort]
+
+private def twinCandidates : List ℕ :=
+  (List.range 348).filter fun p => decide (p.Prime ∧ (p + 2).Prime)
+
+private def witnessExists (n : ℕ) : Bool :=
+  twinCandidates.any fun p =>
+    let sum := p + primeAt (n - p - 1) + 1
+    decide (p < n ∧ sum < 168 ^ 2) && fastPrime sum
+
+private def checkedBlock (block : ℕ) : Bool :=
+  (List.range' (100 * block) 100).all fun n =>
+    decide (n < 14 ∨ 3000 < n) || witnessExists n
+
+set_option maxRecDepth 12000 in
+set_option maxHeartbeats 12000000 in
+private theorem checkedBlocks (block : ℕ) (hb : block ≤ 30) : checkedBlock block = true := by
+  interval_cases block <;> decide +kernel
+
+theorem OMA.solution : OMA.R_oeis_a236831_R1.H1 := by
+  intro n hn hmax
+  have hblock : n / 100 ≤ 30 := by omega
+  have hmem : n ∈ List.range' (100 * (n / 100)) 100 := by
+    rw [List.mem_range']
+    exact ⟨n % 100, by omega, by omega⟩
+  have hcheck := List.all_eq_true.mp (checkedBlocks _ hblock) n hmem
+  have hex : witnessExists n = true := by
+    simpa [show ¬ (n < 14 ∨ 3000 < n) from by omega] using hcheck
+  obtain ⟨p, hp, hw⟩ := List.any_eq_true.mp hex
+  have htwins : p.Prime ∧ (p + 2).Prime :=
+    of_decide_eq_true (List.mem_filter.mp hp).2
+  obtain ⟨hrange, hprime⟩ := Bool.and_eq_true_iff.mp hw
+  have hpbound : p < n ∧ p + primeAt (n - p - 1) + 1 < 168 ^ 2 := of_decide_eq_true hrange
+  have hcert := (fastPrime_spec hpbound.2).mp hprime
+  have hindex : n - p - 1 < 3000 := by omega
+  have hthird : (p + prime (n - p) + 1).Prime := by
+    simpa only [prime, primeAt_eq_nth hindex] using hcert
+  exact ⟨p, n - p, by omega, by omega, htwins.1, htwins.2, hthird⟩
+
+end A236831Finite
+

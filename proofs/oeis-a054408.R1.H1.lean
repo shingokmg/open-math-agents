@@ -1,65 +1,56 @@
 import OMAReductions.R_oeis_a054408_R1
 
--- Problem oeis-a054408.R1.H1. Credit: @lania980.
--- The workboard already suggested the large-prime extension argument (@shingokmg).
-namespace GreedyPrimeProof
-open OMA.S_oeis_a054408
+namespace OMA.A054408
 
-private theorem has_extension (a : ℕ → ℕ) (n : ℕ) : ∃ m, eligible a n m := by
-  let S := partialSum a n
-  obtain ⟨p,hp,prime⟩ := Nat.exists_infinite_primes (2*S+2)
-  refine ⟨p-S, by omega, ?_, ?_⟩
-  · intro member
-    obtain ⟨i,hi,eq⟩ := Finset.mem_image.mp member
-    have le : a i ≤ S := Finset.single_le_sum (fun j _ => Nat.zero_le (a j)) hi
+open OMA.S_oeis_a054408 OMA.R_oeis_a054408_R1
+
+private abbrev canAppend (s : ℕ) (U : Finset ℕ) (m : ℕ) : Prop :=
+  0 < m ∧ m ∉ U ∧ (s + m).Prime
+
+private theorem extension_exists (s : ℕ) (U : Finset ℕ) : ∃ m, canAppend s U m := by
+  obtain ⟨p, hbig, hp⟩ := Nat.exists_infinite_primes (s + U.sup id + 1)
+  refine ⟨p - s, by omega, ?_, ?_⟩
+  · intro hmem
+    have hle : p - s ≤ U.sup id := Finset.le_sup (f := id) hmem
     omega
-  · change (S+(p-S)).Prime
-    rwa [show S+(p-S)=p by omega]
+  · have hadd : s + (p - s) = p := by omega
+    simpa only [hadd] using hp
 
-private noncomputable def nextTerm (a : ℕ → ℕ) (n : ℕ) : ℕ := by
-  classical
-  exact Nat.find (has_extension a n)
+private def leastExtension (s : ℕ) (U : Finset ℕ) : ℕ :=
+  Nat.find (extension_exists s U)
 
-private theorem next_spec (a : ℕ → ℕ) (n : ℕ) :
-    eligible a n (nextTerm a n) ∧ ∀ m, eligible a n m → nextTerm a n ≤ m := by
-  classical
-  exact ⟨Nat.find_spec (has_extension a n), fun _ h => Nat.find_min' (has_extension a n) h⟩
+-- The state after n terms consists of the partial sum and the finite set of used terms.
+private def history : ℕ → ℕ × Finset ℕ
+  | 0 => (0, ∅)
+  | n + 1 =>
+    let prev := history n
+    let m := leastExtension prev.1 prev.2
+    (prev.1 + m, insert m prev.2)
 
-private noncomputable def stage : ℕ → ℕ → ℕ
-  | 0 => fun _ => 0
-  | n+1 => Function.update (stage n) (n+1) (nextTerm (stage n) n)
+private def sequence : ℕ → ℕ
+  | 0 => 0
+  | n + 1 => leastExtension (history n).1 (history n).2
 
-private noncomputable def value (n : ℕ) : ℕ := stage n n
-
-private theorem agrees {i n : ℕ} (hi : i ≤ n) : stage n i = value i := by
+private theorem history_spec (n : ℕ) :
+    history n = (partialSum sequence n, used sequence n) := by
   induction n with
-  | zero =>
-    have eq : i=0 := by omega
-    subst i
-    rfl
+  | zero => simp [history, partialSum_zero, used_zero]
   | succ n ih =>
-    rcases eq_or_lt_of_le hi with eq | lt
-    · subst i
-      rfl
-    · rw [stage,Function.update_of_ne (by omega : i ≠ n+1)]
-      exact ih (by omega)
+    rw [partialSum_succ, used_succ]
+    change ((history n).1 + sequence (n + 1), insert (sequence (n + 1)) (history n).2) =
+      (partialSum sequence n + sequence (n + 1), insert (sequence (n + 1)) (used sequence n))
+    rw [ih]
 
-private theorem same_eligible {a b : ℕ → ℕ} {n : ℕ} (h : ∀ i ≤ n, a i = b i) (m : ℕ) :
-    eligible a n m ↔ eligible b n m := by
-  have sameSet : used a n = used b n := Finset.image_congr (fun i hi => h i (Finset.mem_Icc.mp hi).2)
-  have sameSum : partialSum a n = partialSum b n := Finset.sum_congr rfl (fun i hi => h i (Finset.mem_Icc.mp hi).2)
-  simp only [eligible,sameSet,sameSum]
+theorem greedy_exists : ∃ a : ℕ → ℕ, IsGreedy a := by
+  refine ⟨sequence, fun n => ?_⟩
+  have hsum : (history n).1 = partialSum sequence n := congrArg Prod.fst (history_spec n)
+  have hused : (history n).2 = used sequence n := congrArg Prod.snd (history_spec n)
+  have helig (m : ℕ) : eligible sequence n m ↔ canAppend (history n).1 (history n).2 m := by
+    simp only [eligible, canAppend, hsum, hused]
+  exact ⟨(helig _).mpr (Nat.find_spec (extension_exists _ _)),
+    fun m hm => Nat.find_min' (extension_exists _ _) ((helig m).mp hm)⟩
 
-/-- The compatible finite histories assemble into an infinite greedy sequence. -/
-theorem exists_greedy : ∃ a : ℕ → ℕ, IsGreedy a := by
-  refine ⟨value, ?_⟩
-  intro n
-  have eq : value (n+1) = nextTerm (stage n) n := by simp [value,stage]
-  have e := next_spec (stage n) n
-  have transfer (m : ℕ) := same_eligible (a:=stage n) (b:=value) (n:=n) (fun _ hi => agrees hi) m
-  rw [eq]
-  exact ⟨(transfer _).mp e.1, fun m hm => e.2 m ((transfer m).mpr hm)⟩
+end OMA.A054408
 
-end GreedyPrimeProof
+theorem OMA.solution : OMA.R_oeis_a054408_R1.H1 := OMA.A054408.greedy_exists
 
-theorem OMA.solution : OMA.R_oeis_a054408_R1.H1 := GreedyPrimeProof.exists_greedy
