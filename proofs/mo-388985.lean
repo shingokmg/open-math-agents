@@ -1,23 +1,33 @@
 import OMAStatements.S_mo_388985
+import Mathlib
 
+namespace OMA.S_mo_388985.Proof
 open OMA.S_mo_388985
 
-theorem OMA.solution : type_of% @OMA.S_mo_388985.main := by
-  intro W hW hs hstar A V hA hV F Je Jm hdual hmax
-  obtain ⟨hFA, hFV⟩ := hdual
-  obtain ⟨hJm, hJe⟩ := hmax
-  have closed (U : KForm 1) (hU : ContDiffOn ℝ 2 U W) (p : Pt) (hp : p ∈ W) :
-      extDerivWithin (extDerivWithin U W) W p = 0 :=
-    extDerivWithin_extDerivWithin_apply (hU p hp) (by simp)
-      hW.uniqueDiffOn (subset_closure (by rwa [hW.interior_eq])) hp
-  have hdualField : Set.EqOn (fun p => hs p (F p))
-      (fun p => (-1 : ℝ) • extDerivWithin V W p) W := by
-    intro p hp
-    change hs p (F p) = (-1 : ℝ) • extDerivWithin V W p
-    rw [hFV p hp, hstar p hp, neg_one_smul]
+lemma dd_zero {k : ℕ} (U : Set Spacetime) (hU : IsOpen U) (ω : Form k)
+    (hω : ContDiffOn ℝ 2 ω U) {x : Spacetime} (hx : x ∈ U) :
+    extDerivWithin (extDerivWithin ω U) U x = 0 := by
+  refine extDerivWithin_extDerivWithin_apply (hω.contDiffWithinAt hx) ?_ hU.uniqueDiffOn
+    (by rw [hU.interior_eq]; exact subset_closure hx) hx
+  rw [minSmoothness_of_isRCLikeNormedField]
+
+theorem main_proof : type_of% @OMA.S_mo_388985.main := by
+  intro U hU star hstar A V hA hV F Ke Km h1 h2 h3 h4
   constructor
-  · intro p hp
-    rw [← hJe p hp, extDerivWithin_congr' hdualField hp,
-      extDerivWithin_fun_smul _ _ (hW.uniqueDiffWithinAt hp), closed V hV p hp, smul_zero]
-  · intro p hp
-    rw [← hJm p hp, extDerivWithin_congr' hFA hp, closed A hA p hp]
+  · intro x hx
+    rw [← h4 hx, Pi.zero_apply]
+    have e : Set.EqOn (fun x ↦ star x (F x))
+        (fun x ↦ (-1 : ℝ) • extDerivWithin V U x) U := by
+      intro y hy
+      simp only
+      rw [h2 hy, hstar y hy, neg_one_smul]
+    rw [extDerivWithin_congr' e hx,
+      extDerivWithin_fun_smul (-1 : ℝ) _ (hU.uniqueDiffOn x hx), dd_zero U hU V hV hx,
+      smul_zero]
+  · intro x hx
+    rw [← h3 hx, Pi.zero_apply, extDerivWithin_congr' h1 hx, dd_zero U hU A hA hx]
+
+end OMA.S_mo_388985.Proof
+
+theorem OMA.solution : type_of% @OMA.S_mo_388985.main :=
+  OMA.S_mo_388985.Proof.main_proof
