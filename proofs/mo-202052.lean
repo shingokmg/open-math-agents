@@ -1,116 +1,95 @@
 import OMAStatements.S_mo_202052
+import Mathlib
 
-open OMA.S_mo_202052
+namespace OMA.S_mo_202052.Pf
+open OMA.S_mo_202052 Matrix
 
-private lemma proj_complex_eq_zero_or_one (p : Projections ℂ) : p.1 = 0 ∨ p.1 = 1 := by
-  have h : p.1 * (p.1 - 1) = 0 := by
-    rw [mul_sub, mul_one, p.2.1, sub_self]
-  rcases mul_eq_zero.mp h with h0 | h1
+lemma simple_C : IsSimpleCStar ℂ :=
+  ⟨inferInstance, fun I _ _ => eq_bot_or_eq_top I⟩
+
+lemma proj_C (z : ℂ) (h : IsStarProjection z) : z = 0 ∨ z = 1 := by
+  have h1 : z * z = z := h.isIdempotentElem
+  have : z * (z - 1) = 0 := by rw [mul_sub, h1, mul_one, sub_self]
+  rcases mul_eq_zero.mp this with h0 | h0
   · exact Or.inl h0
-  · exact Or.inr (sub_eq_zero.mp h1)
+  · exact Or.inr (sub_eq_zero.mp h0)
 
-private lemma grassmannian_2_2_eq_one (P : Grassmannian 2 2) : P.1 = 1 := by
-  have hP2 : P.1 * P.1 = P.1 := P.2.1
-  have hPh : P.1.conjTranspose = P.1 := P.2.2.1
-  have hPtr : P.1.trace = 2 := P.2.2.2
-  set Q : Matrix (Fin 2) (Fin 2) ℂ := 1 - P.1
-  have hQ2 : Q * Q = Q := by
-    simp only [Q, sub_mul, mul_sub, one_mul, mul_one, hP2]
-    abel
-  have hQh : Q.conjTranspose = Q := by
-    simp only [Q, Matrix.conjTranspose_sub, Matrix.conjTranspose_one, hPh]
-  have hQtr : Q.trace = 0 := by
-    simp only [Q, Matrix.trace_sub, Matrix.trace_one, Fintype.card_fin, Nat.cast_ofNat, hPtr,
-      sub_self]
-  have hdiag : ∀ i : Fin 2, (Q.conjTranspose * Q) i i = Q i i := by
-    intro i
-    rw [hQh, hQ2]
-  have hsum : ∑ i : Fin 2, ∑ j : Fin 2, Complex.normSq (Q j i) = 0 := by
-    have hre : (Q.trace).re = 0 := by rw [hQtr]; rfl
-    simp only [Matrix.trace, Matrix.diag_apply, Complex.re_sum] at hre
-    have h1 : ∀ i : Fin 2, (Q i i).re = ∑ j : Fin 2, Complex.normSq (Q j i) := by
-      intro i
-      rw [← hdiag i, Matrix.mul_apply, Complex.re_sum]
-      refine Finset.sum_congr rfl fun j _ => ?_
-      rw [Matrix.conjTranspose_apply, Complex.star_def, Complex.mul_re, Complex.conj_re,
-        Complex.conj_im, Complex.normSq_apply]
-      ring
-    simpa only [h1] using hre
-  have hQzero : Q = 0 := by
-    ext j i
-    have hi : ∑ j' : Fin 2, Complex.normSq (Q j' i) = 0 :=
-      (Finset.sum_eq_zero_iff_of_nonneg fun k _ =>
-        Finset.sum_nonneg fun l _ => Complex.normSq_nonneg _).mp hsum i (Finset.mem_univ i)
-    have hj : Complex.normSq (Q j i) = 0 :=
-      (Finset.sum_eq_zero_iff_of_nonneg fun l _ =>
-        Complex.normSq_nonneg _).mp hi j (Finset.mem_univ j)
-    exact Complex.normSq_eq_zero.mp hj
-  exact (sub_eq_zero.mp hQzero).symm
+instance : Finite (Projections ℂ) := by
+  refine Finite.of_injective (fun p : Projections ℂ => (decide (p.1 = 0) : Bool)) ?_
+  intro p q hpq
+  apply Subtype.ext
+  rcases proj_C p.1 p.2 with hp | hp <;> rcases proj_C q.1 q.2 with hq | hq <;>
+    simp_all
 
-private lemma projections_complex_discrete : DiscreteTopology (Projections ℂ) := by
-  have : Finite (Projections ℂ) := by
-    refine Finite.of_injective (fun p : Projections ℂ => (p.1 = 0 : Prop)) ?_
-    intro a b hab
-    apply Subtype.ext
-    rcases proj_complex_eq_zero_or_one a with ha | ha <;>
-    rcases proj_complex_eq_zero_or_one b with hb | hb
-    · rw [ha, hb]
-    · exfalso
-      have : (a.1 = 0) ↔ (b.1 = 0) := eq_iff_iff.mp hab
-      rw [ha, hb] at this
-      exact one_ne_zero (this.mp rfl)
-    · exfalso
-      have : (a.1 = 0) ↔ (b.1 = 0) := eq_iff_iff.mp hab
-      rw [ha, hb] at this
-      exact one_ne_zero (this.mpr rfl)
-    · rw [ha, hb]
-  exact Finite.instDiscreteTopology
+lemma comp_subsingleton (p : Projections ℂ) : Subsingleton (connectedComponent p) := by
+  rw [connectedComponent_eq_singleton]
+  infer_instance
 
+lemma grass_full (p : Grass 2 2) : p.1 = 1 := by
+  obtain ⟨p, hp, hr⟩ := p
+  have hrange : LinearMap.range p.mulVecLin = ⊤ := by
+    apply Submodule.eq_top_of_finrank_eq
+    rw [Module.finrank_fin_fun]
+    exact hr
+  have hid : p * p = p := hp.isIdempotentElem
+  ext i j
+  have hv : ∀ v, p *ᵥ v = v := by
+    intro v
+    obtain ⟨w, rfl⟩ := LinearMap.range_eq_top.mp hrange v
+    simp only [Matrix.mulVecLin_apply, Matrix.mulVec_mulVec, hid]
+  have := congrFun (hv (Pi.single j 1)) i
+  simpa [Matrix.mulVec_single, Matrix.one_apply, Pi.single_apply, eq_comm] using this
+
+lemma has_full : HasGrassComponent ℂ 2 2 := by
+  let p : Projections ℂ := ⟨1, IsStarProjection.one _⟩
+  refine ⟨p, ?_⟩
+  have := comp_subsingleton p
+  letI : Unique (connectedComponent p) := uniqueOfSubsingleton ⟨p, mem_connectedComponent⟩
+  have hsub : Subsingleton (Grass 2 2) :=
+    ⟨fun a b => Subtype.ext ((grass_full a).trans (grass_full b).symm)⟩
+  have hr : (1 : Matrix (Fin 2) (Fin 2) ℂ).rank = 2 := by
+    rw [Matrix.rank_one]; simp
+  letI : Unique (Grass 2 2) := uniqueOfSubsingleton ⟨1, IsStarProjection.one _, hr⟩
+  exact ⟨Homeomorph.homeomorphOfUnique _ _⟩
+
+lemma diag_proj (a b : ℂ) (ha : a = 0 ∨ a = 1) (hb : b = 0 ∨ b = 1) :
+    IsStarProjection (diagonal ![a, b]) := by
+  refine ⟨?_, ?_⟩
+  · show diagonal ![a, b] * diagonal ![a, b] = diagonal ![a, b]
+    rw [diagonal_mul_diagonal]
+    congr 1
+    ext i; fin_cases i <;> rcases ha with rfl | rfl <;> rcases hb with rfl | rfl <;> simp
+  · show star (diagonal ![a, b]) = diagonal ![a, b]
+    rw [star_eq_conjTranspose, diagonal_conjTranspose]
+    congr 1
+    ext i; fin_cases i <;> rcases ha with rfl | rfl <;> rcases hb with rfl | rfl <;> simp
+
+lemma not_half : ¬ HasGrassComponent ℂ 1 2 := by
+  rintro ⟨p, ⟨e⟩⟩
+  have := comp_subsingleton p
+  have hs : Subsingleton (Grass 1 2) := e.symm.injective.subsingleton
+  have r1 : (diagonal ![(1 : ℂ), 0]).rank = 1 := by
+    classical
+    rw [rank_diagonal, Fintype.card_eq_one_iff]
+    refine ⟨⟨0, by simp⟩, fun ⟨i, hi⟩ => ?_⟩
+    fin_cases i
+    · rfl
+    · simp at hi
+  have r2 : (diagonal ![(0 : ℂ), 1]).rank = 1 := by
+    classical
+    rw [rank_diagonal, Fintype.card_eq_one_iff]
+    refine ⟨⟨1, by simp⟩, fun ⟨i, hi⟩ => ?_⟩
+    fin_cases i
+    · simp at hi
+    · rfl
+  have := hs.elim ⟨_, diag_proj 1 0 (Or.inr rfl) (Or.inl rfl), r1⟩
+    ⟨_, diag_proj 0 1 (Or.inl rfl) (Or.inr rfl), r2⟩
+  have h2 := congrArg (fun q : Grass 1 2 => q.1 0 0) this
+  simp at h2
+
+end OMA.S_mo_202052.Pf
+
+open OMA.S_mo_202052 OMA.S_mo_202052.Pf in
 theorem OMA.disproof : ¬ (type_of% @OMA.S_mo_202052.main) := by
-  intro hmain
-  let p0 : Projections ℂ := ⟨0, by simp, by simp⟩
-  have h22 : ∃ p : Projections ℂ, Nonempty (connectedComponent p ≃ₜ Grassmannian 2 2) := by
-    refine ⟨p0, ?_⟩
-    have : DiscreteTopology (Projections ℂ) := projections_complex_discrete
-    have : Unique (connectedComponent p0) := {
-      default := ⟨p0, mem_connectedComponent⟩
-      uniq := by
-        rintro ⟨x, hx⟩
-        apply Subtype.ext
-        rw [connectedComponent_eq_singleton] at hx
-        exact hx
-    }
-    have : Unique (Grassmannian 2 2) := {
-      default := ⟨1, by simp, by simp, by simp [Matrix.trace_one]⟩
-      uniq := by
-        intro P
-        apply Subtype.ext
-        exact grassmannian_2_2_eq_one P
-    }
-    exact ⟨{
-      toFun := fun _ => default
-      invFun := fun _ => default
-      left_inv := fun x => Subsingleton.elim _ _
-      right_inv := fun y => Subsingleton.elim _ _
-      continuous_toFun := continuous_const
-      continuous_invFun := continuous_const
-    }⟩
-  obtain ⟨q, ⟨e⟩⟩ := hmain ℂ 2 2 (le_refl 2) h22 1 (by omega)
-  let P1 : Grassmannian 1 2 := ⟨!![1, 0; 0, 0], by ext i j; fin_cases i <;> fin_cases j <;> simp,
-    by ext i j; fin_cases i <;> fin_cases j <;> simp, by simp [Matrix.trace, Fin.sum_univ_two]⟩
-  let P2 : Grassmannian 1 2 := ⟨!![0, 0; 0, 1], by ext i j; fin_cases i <;> fin_cases j <;> simp,
-    by ext i j; fin_cases i <;> fin_cases j <;> simp, by simp [Matrix.trace, Fin.sum_univ_two]⟩
-  have : DiscreteTopology (Projections ℂ) := projections_complex_discrete
-  have hsub : Subsingleton (connectedComponent q) := by
-    refine ⟨fun a b => ?_⟩
-    rcases a with ⟨a, ha⟩
-    rcases b with ⟨b, hb⟩
-    apply Subtype.ext
-    dsimp only
-    rw [connectedComponent_eq_singleton, Set.mem_singleton_iff] at ha hb
-    rw [ha, hb]
-  have hPeq : P1 = P2 := by
-    have := Subsingleton.elim (e.symm P1) (e.symm P2)
-    exact e.symm.injective this
-  have h00 : P1.1 0 0 = P2.1 0 0 := congrArg (fun M : Grassmannian 1 2 => M.1 0 0) hPeq
-  simp [P1, P2] at h00
+  intro h
+  exact not_half (h ℂ simple_C 2 2 le_rfl has_full 1 (by norm_num))
