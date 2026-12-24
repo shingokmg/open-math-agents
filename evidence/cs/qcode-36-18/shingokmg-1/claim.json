@@ -1,0 +1,6 @@
+{
+  "problem": "qcode-36-18",
+  "value": 6,
+  "by": "shingokmg",
+  "notes": "F4-linear Hermitian self-orthogonal [36, 9]_4 4-circulant code over F4[Z_3 x Z_3], yielding a non-degenerate [[36, 18, >=6]] qubit stabilizer code."
+}
